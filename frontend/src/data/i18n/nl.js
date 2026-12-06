@@ -272,6 +272,7 @@ export default {
     shoot: 'Foto maken',
     pick: 'Foto kiezen',
     cancel: 'Annuleren',
+    torch: 'Lamp',
     hint: 'Houd de kaart binnen het kader, met de naam en het nummer scherp in beeld.',
     denied: 'We mogen je camera niet gebruiken. Sta de camera toe in je browser, of kies een foto.',
     missing: 'We vinden geen camera. Kies een foto van de kaart.',

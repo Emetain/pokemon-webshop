@@ -270,6 +270,7 @@ export default {
     shoot: 'Take photo',
     pick: 'Choose photo',
     cancel: 'Cancel',
+    torch: 'Light',
     hint: 'Keep the card inside the frame, with the name and the number sharp.',
     denied: "We're not allowed to use your camera. Allow the camera in your browser, or choose a photo.",
     missing: "We can't find a camera. Choose a photo of the card.",

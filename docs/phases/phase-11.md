@@ -288,6 +288,18 @@ The owner's scans failed with `scan_failed` ("Probeer het opnieuw"). The backend
 
 Tests: `OpenAiClientTest` against a stand-in server on this machine, and two cases in `ScannerIntegrationTest`.
 
+### Changed on 2026-12-06: the camera stays in the browser on a phone
+
+"Foto maken" on a phone opened the phone's own camera app through a file input with `capture`. Meanwhile the phone
+often closed the browser in the background, so the page loaded again and the photo (and for the pre-grade check the
+other side's photo) was lost. Now phones get the live camera view of `CameraCapture.vue` too, full screen in the
+browser's modal `<dialog>` like a camera app: the card frame, a round shutter within reach of a thumb, "Foto kiezen",
+the phone's lamp when the browser offers it (Chrome on Android), continuous focus where supported, and for the
+pre-grade check which side it is. The picture fills the screen (`object-fit: cover`) and the photo is still cropped to
+the card frame plus 12%. On a computer nothing changed. Without https or without camera access the file input is still
+the fallback. Checked in a phone-sized browser with a fake camera: scanner and pre-grade photo, close with the X, and
+"Foto kiezen" from the camera opening the file chooser.
+
 ## Main files
 
 - Backend: `CardmarketSinglesProvider`/`Parser`, `CardmarketSingleService`, `CardmarketLinks` (with `PriceAgreement`),

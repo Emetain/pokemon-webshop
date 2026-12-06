@@ -158,7 +158,13 @@ usePageMeta(() => ({ title: t('pregrade.title'), description: t('pregrade.intro'
         </ul>
         <div v-if="cameraSide" class="camera">
           <h3 class="camera-side">{{ t('pregrade.cameraFor', { side: t(`pregrade.${cameraSide}`).toLowerCase() }) }}</h3>
-          <CameraCapture :hint="t('pregrade.cameraHint')" @photo="onCameraPhoto" @pick="pickInstead" @close="closeCamera" />
+          <CameraCapture
+            :hint="t('pregrade.cameraHint')"
+            :title="t('pregrade.cameraFor', { side: t(`pregrade.${cameraSide}`).toLowerCase() })"
+            @photo="onCameraPhoto"
+            @pick="pickInstead"
+            @close="closeCamera"
+          />
         </div>
         <div v-else class="uploads">
           <div v-for="side in SIDES" :key="side" class="upload" role="group" :aria-labelledby="`upload-${side}`">

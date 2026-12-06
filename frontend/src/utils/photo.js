@@ -1,10 +1,11 @@
 /**
- * Whether "Foto maken" opens the live camera view (`CameraCapture.vue`). Phones open their own camera app from a file
- * input with `capture`, with autofocus and full resolution. A computer's browser ignores `capture` and opens the file
- * picker, so it gets the live view; that needs https or localhost.
+ * Whether "Foto maken" opens the live camera view (`CameraCapture.vue`) in the page. Since 2026-12-06 also on phones:
+ * a file input with `capture` sent them to their own camera app, and the browser was often closed in the background
+ * meanwhile, so the page loaded again and the photo was lost. Needs https or localhost; without it (or without
+ * getUserMedia) the file input with `capture` is the fallback.
  */
 export function canUseLiveCamera() {
-  return Boolean(navigator.mediaDevices?.getUserMedia) && window.isSecureContext && !window.matchMedia('(pointer: coarse)').matches
+  return Boolean(navigator.mediaDevices?.getUserMedia) && window.isSecureContext
 }
 
 /** Longest side a scanned photo is sent at: enough for a collector number, about a thousand tokens at the model. */
