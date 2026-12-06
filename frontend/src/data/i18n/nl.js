@@ -286,6 +286,8 @@ export default {
     pick: 'Foto kiezen',
     cancel: 'Annuleren',
     torch: 'Lamp',
+    holdStill: 'Even stilhouden…',
+    distance: 'Wazig? Houd je telefoon iets verder van de kaart.',
     hint: 'Houd de kaart binnen het kader, met de naam en het nummer scherp in beeld.',
     denied: 'We mogen je camera niet gebruiken. Sta de camera toe in je browser, of kies een foto.',
     missing: 'We vinden geen camera. Kies een foto van de kaart.',

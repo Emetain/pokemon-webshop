@@ -24,7 +24,10 @@ export async function shrinkPhoto(file, maxSide = SCAN_MAX_SIDE) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  canvas.getContext('2d').drawImage(image, 0, 0, width, height)
+  const context = canvas.getContext('2d')
+  // The browser's best scaling: the default blurs small print such as a collector number when a photo shrinks a lot.
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(image, 0, 0, width, height)
   image.close?.()
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('photo'))), 'image/jpeg', SCAN_QUALITY),

@@ -86,8 +86,15 @@ class ScanService(
 
         val reading = reading(result.json, gameHint)
         val candidates = if (reading.readable) ScanMatching.rank(reading, lookup(reading)) else emptyList()
+        val match = ScanMatching.match(candidates)
+        // What was read and found, without the photo or the customer: to see why scans aren't sure of a card.
+        log.info(
+            "Scan read {} name='{}' setCode='{}' setName='{}' number='{}' finish={}: {} candidates (top scores {}), {}",
+            reading.game?.slug, reading.name, reading.setCode, reading.setName, reading.number, reading.finish,
+            candidates.size, candidates.take(2).map { it.score }, if (match != null) "sure" else "customer picks",
+        )
         val left = if (premium) null else count(user.id, candidates.isNotEmpty())
-        return ScanOutcome(reading, candidates, ScanMatching.match(candidates), left)
+        return ScanOutcome(reading, candidates, match, left)
     }
 
     private fun unavailable() =

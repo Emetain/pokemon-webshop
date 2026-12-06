@@ -3,11 +3,14 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Camera, Flashlight, FlashlightOff, ImageUp, X } from 'lucide-vue-next'
 import FormMessage from './FormMessage.vue'
 import { t } from '../utils/i18n'
+import { sharpness } from '../utils/sharpness'
 
 /**
  * A live camera view with a shutter button, inside the page. On a computer it sits in the page; on a phone it fills
  * the screen like a camera app (2026-12-06). Phones used to open their own camera app from a file input, and the
  * browser was often closed in the background meanwhile: the page loaded again and the photo was lost.
+ * On a phone the view is zoomed in, so the card fills the frame at a distance the camera can focus at, and a press of
+ * the shutter keeps the sharpest of a few frames.
  * Emits `photo` with a JPEG of the card frame and a margin around it, `pick` when the customer would rather choose a
  * photo (on a phone always offered, otherwise when there's no camera or no access to it), and `close`.
  */
@@ -30,6 +33,8 @@ const guide = ref(null)
 const ready = ref(false)
 const failure = ref('')
 const torch = reactive({ available: false, on: false })
+const zoom = ref(1)
+const capturing = ref(false)
 let stream = null
 let closed = false
 let previousOverflow = ''
@@ -54,7 +59,7 @@ async function start() {
   try {
     opened = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { facingMode: { ideal: 'environment' }, ...(fullscreen ? PHONE_SIZE : COMPUTER_SIZE) },
     })
   } catch (exception) {
     failure.value = failureKind(exception)
@@ -77,7 +82,35 @@ async function start() {
   }
   ready.value = true
   await nextTick()
+  if (fullscreen) zoom.value = previewZoom()
   shutter.value?.focus()
+}
+
+/**
+ * A phone asks for its largest picture: the view is zoomed in, and the card should still have plenty of pixels. A
+ * webcam at that size is slow, and a card is held close to it anyway.
+ */
+const PHONE_SIZE = { width: { ideal: 3840 }, height: { ideal: 2160 } }
+const COMPUTER_SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } }
+
+/** The card's width in the camera's own pixels that keeps a collector number readable. */
+const CARD_PIXELS = 560
+/** Like a camera app's 2.5× zoom at most: beyond that every shake of the hand shows. */
+const MAX_ZOOM = 2.5
+
+/**
+ * How far the phone's view is zoomed in (2026-12-06). Without zoom the card only fills the frame at about 8 cm, closer
+ * than most phone cameras can focus: the name was readable, the small collector number blurred, and the scanner was
+ * rarely sure of a card. Zoomed in, the card fills the frame at 2 to 2.5 times that distance. As far as the camera's
+ * pixels allow: the card keeps at least [CARD_PIXELS] across. Measured once, at zoom 1.
+ */
+function previewZoom() {
+  const element = video.value
+  const frame = guide.value?.getBoundingClientRect()
+  if (!element?.videoWidth || !frame?.width) return 1
+  const shown = element.getBoundingClientRect()
+  const cover = Math.max(shown.width / element.videoWidth, shown.height / element.videoHeight)
+  return Math.min(MAX_ZOOM, Math.max(1, frame.width / cover / CARD_PIXELS))
 }
 
 /** Keeps a phone camera focusing by itself, and offers its lamp when it has one. Browsers without either skip it. */
@@ -148,16 +181,39 @@ function cropArea(element) {
   return { x, y, width: right - x, height: bottom - y }
 }
 
-function capture() {
+/** Frames looked at per press of the shutter, about a quarter of a second: the shake of the tap settles meanwhile. */
+const BURST = 8
+/** The width frames are compared at: enough to see the edges of the text, quick on a phone. */
+const PROBE_WIDTH = 240
+
+/** Keeps the sharpest of [BURST] frames of the card frame, at full size. */
+async function capture() {
   const element = video.value
-  if (!element?.videoWidth) return
+  if (!element?.videoWidth || capturing.value) return
+  capturing.value = true
   const area = cropArea(element)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(area.width)
-  canvas.height = Math.round(area.height)
-  canvas.getContext('2d').drawImage(element, area.x, area.y, area.width, area.height, 0, 0, canvas.width, canvas.height)
-  canvas.toBlob(
+  const photo = document.createElement('canvas')
+  photo.width = Math.round(area.width)
+  photo.height = Math.round(area.height)
+  const photoContext = photo.getContext('2d')
+  const probe = document.createElement('canvas')
+  probe.width = PROBE_WIDTH
+  probe.height = Math.max(1, Math.round((PROBE_WIDTH * area.height) / area.width))
+  const probeContext = probe.getContext('2d', { willReadFrequently: true })
+  let best = -1
+  for (let frame = 0; frame < BURST; frame++) {
+    await nextFrame(element)
+    if (closed) return
+    probeContext.drawImage(element, area.x, area.y, area.width, area.height, 0, 0, probe.width, probe.height)
+    const score = sharpness(probeContext.getImageData(0, 0, probe.width, probe.height))
+    if (score > best) {
+      best = score
+      photoContext.drawImage(element, area.x, area.y, area.width, area.height, 0, 0, photo.width, photo.height)
+    }
+  }
+  photo.toBlob(
     (blob) => {
+      capturing.value = false
       if (!blob) return
       stop()
       emit('photo', blob)
@@ -165,6 +221,19 @@ function capture() {
     'image/jpeg',
     0.92,
   )
+}
+
+/** The next frame of the camera; a paused video gets a moment instead, so a press never hangs. */
+function nextFrame(element) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 120)
+    const done = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    if (element.requestVideoFrameCallback) element.requestVideoFrameCallback(done)
+    else requestAnimationFrame(done)
+  })
 }
 </script>
 
@@ -190,10 +259,16 @@ function capture() {
     </div>
 
     <div v-if="!failure" class="viewport">
-      <video ref="video" playsinline muted autoplay></video>
+      <video ref="video" playsinline muted autoplay :style="zoom > 1 ? { transform: `scale(${zoom})` } : null"></video>
       <span v-if="ready" ref="guide" class="guide" aria-hidden="true"></span>
       <p v-else class="starting" role="status">{{ t('camera.starting') }}</p>
-      <p v-if="fullscreen && ready" class="overlay-hint">{{ hint || t('camera.hint') }}</p>
+      <div v-if="fullscreen && ready" class="overlay-hint">
+        <p v-if="capturing" role="status">{{ t('camera.holdStill') }}</p>
+        <template v-else>
+          <p>{{ hint || t('camera.hint') }}</p>
+          <p>{{ t('camera.distance') }}</p>
+        </template>
+      </div>
     </div>
     <div v-else class="failure">
       <FormMessage>{{ t(`camera.${failure}`) }}</FormMessage>
@@ -204,13 +279,13 @@ function capture() {
         <ImageUp :size="20" aria-hidden="true" />
         {{ t('camera.pick') }}
       </button>
-      <button ref="shutter" class="shutter" type="button" :disabled="!ready" :aria-label="t('camera.shoot')" @click="capture">
+      <button ref="shutter" class="shutter" type="button" :disabled="!ready || capturing" :aria-label="t('camera.shoot')" @click="capture">
         <span class="shutter-dot" aria-hidden="true"></span>
       </button>
       <span aria-hidden="true"></span>
     </div>
     <div v-else class="actions">
-      <button v-if="!failure" ref="shutter" class="btn btn-primary" type="button" :disabled="!ready" @click="capture">
+      <button v-if="!failure" ref="shutter" class="btn btn-primary" type="button" :disabled="!ready || capturing" @click="capture">
         <Camera :size="18" aria-hidden="true" />
         {{ t('camera.shoot') }}
       </button>
@@ -223,7 +298,9 @@ function capture() {
         {{ t('camera.cancel') }}
       </button>
     </div>
-    <p v-if="!failure && !fullscreen" class="hint">{{ hint || t('camera.hint') }}</p>
+    <p v-if="!failure && !fullscreen" class="hint" :role="capturing ? 'status' : null">
+      {{ capturing ? t('camera.holdStill') : hint || t('camera.hint') }}
+    </p>
   </component>
 </template>
 
@@ -366,6 +443,8 @@ function capture() {
   right: var(--space-4);
   bottom: var(--space-3);
   left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
   color: #fff;
   font-size: var(--text-sm);

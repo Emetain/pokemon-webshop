@@ -300,6 +300,16 @@ the card frame plus 12%. On a computer nothing changed. Without https or without
 the fallback. Checked in a phone-sized browser with a fake camera: scanner and pre-grade photo, close with the X, and
 "Foto kiezen" from the camera opening the file chooser.
 
+Fixed later that day: with the in-browser camera the scanner was rarely sure of a card anymore and the customer had to
+pick from the list. To fill the large card frame the phone had to be about 8 cm above the card, closer than most phone
+cameras can focus, so the name was readable but the small collector number blurred. Now a phone asks for its largest
+picture (4K where it has it) and zooms the view in, up to 2.5×, as far as the card keeps at least 560 camera pixels
+across: the card fills the frame at about twice the distance. A press of the shutter compares 8 frames (about a quarter
+of a second, `utils/sharpness.js`) and keeps the sharpest, against the shake of the tap. The view says "Wazig? Houd je
+telefoon iets verder van de kaart." and photos shrink with the browser's best scaling. The backend logs what each scan
+read and whether it was sure (`Scan read ...`), without the photo or the customer. Checked with a fake 4K camera showing
+a real card, five of six frames blurred: three scans in a row sent the sharp frame, 748 × 970 with "086/264" readable.
+
 ### Added on 2026-12-06: the Pokédex number on the scan result
 
 A scanned Pokémon card shows its National Pokédex number and name ("#025 Pikachu", a link to the Pokédex page), with
