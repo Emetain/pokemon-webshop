@@ -69,6 +69,16 @@ function whenThereIsRoom(position) {
   })
 }
 
+/**
+ * The same page with only `?page=` changed: `useInfiniteList` loaded more and wrote how deep the list is (2026-12-06:
+ * every load jumped back to the top). A filter or sort changes more than that, starts the list over, and still goes up.
+ */
+function onlyPageChanged(to, from) {
+  if (to.path !== from.path || to.hash !== from.hash || to.query.page === from.query.page) return false
+  const rest = (query) => JSON.stringify(Object.entries(query).filter(([name]) => name !== 'page').sort())
+  return rest(to.query) === rest(from.query)
+}
+
 /** Menu destinations that have no real page yet. */
 function placeholderPages() {
   return navDestinations().map(({ to, labelKey, game }) => placeholder(to.slice(1), labelKey, { game }))
@@ -78,6 +88,8 @@ const router = createRouter({
   history: createWebHistory(),
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition.top > window.innerHeight ? whenThereIsRoom(savedPosition) : savedPosition
+    // A list that loaded more writes its depth into ?page=: the customer stays where they were scrolling.
+    if (onlyPageChanged(to, from)) return false
     return to.hash ? { el: to.hash, top: HASH_SCROLL_OFFSET } : { top: 0 }
   },
   routes: [
