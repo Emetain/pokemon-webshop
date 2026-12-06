@@ -1796,6 +1796,13 @@ export default {
         test_key_in_open_shop:
           'Online betalen staat uit: de shop is open, maar STRIPE_SECRET_KEY is geen live sleutel. Zet de live sleutel (sk_live_...) in .env op de server en start de backend opnieuw.',
       },
+      // OpenAI answered that the account can't be used (AiAccountStatus in the backend), until a call works again.
+      aiProblem: {
+        NO_CREDIT:
+          'Het tegoed bij OpenAI is op: de kaartscanner, de pre-grade check, de chatbot en AI-slides werken niet. Vul het aan op platform.openai.com (Settings, Billing); binnen 10 minuten werkt alles weer.',
+        BAD_KEY:
+          'OpenAI weigert de sleutel: de kaartscanner, de pre-grade check, de chatbot en AI-slides werken niet. Zet een geldige OPENAI_API_KEY in .env op de server en start de backend opnieuw.',
+      },
     },
     orders: {
       nav: 'Bestellingen',

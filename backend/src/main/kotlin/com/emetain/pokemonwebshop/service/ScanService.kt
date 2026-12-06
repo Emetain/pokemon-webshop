@@ -9,6 +9,7 @@ import com.emetain.pokemonwebshop.exception.ApiException
 import com.emetain.pokemonwebshop.repository.AiUsageRepository
 import com.emetain.pokemonwebshop.repository.CardRepository
 import com.emetain.pokemonwebshop.repository.UserRepository
+import com.emetain.pokemonwebshop.service.ai.AiAccountStatus
 import com.emetain.pokemonwebshop.service.ai.AiClient
 import com.emetain.pokemonwebshop.service.ai.AiCost
 import com.emetain.pokemonwebshop.service.ai.AiException
@@ -43,6 +44,7 @@ data class ScanOutcome(
 @Service
 class ScanService(
     private val aiClient: AiClient,
+    private val aiAccount: AiAccountStatus,
     private val usageRepository: AiUsageRepository,
     private val cardRepository: CardRepository,
     private val userRepository: UserRepository,
@@ -57,7 +59,8 @@ class ScanService(
     private val settings = properties.openai
     private val freeScans = properties.premium.freeScans
 
-    fun available(): Boolean = aiClient.configured && fitsBudget()
+    /** False without a key, while the OpenAI account has a problem, or when this month's budget is used up. */
+    fun available(): Boolean = aiClient.configured && aiAccount.paused() == null && fitsBudget()
 
     fun scan(user: User, photo: ByteArray, gameHint: Game?): ScanOutcome {
         val format = ImageFormat.detect(photo) ?: throw ApiException.validation("Dit is geen foto die we kunnen lezen. Gebruik JPG, PNG of WebP.")
@@ -66,13 +69,13 @@ class ScanService(
         if (!premium && freeLeft(user.id) <= 0) {
             throw ApiException.premiumRequired("Je $freeScans gratis scans zijn op. Met Premium scan je zoveel je wilt.")
         }
-        if (!aiClient.configured || !fitsBudget()) {
-            throw ApiException(HttpStatus.SERVICE_UNAVAILABLE, "scanner_unavailable", "De scanner is er even niet. Probeer het later opnieuw.")
-        }
+        if (!available()) throw unavailable()
 
         val result = try {
             aiClient.visionJson(settings.scanModel, INSTRUCTIONS, photo, format.contentType, "card_reading", schema())
         } catch (exception: AiException) {
+            // No credit or a wrong key: another try won't help, so the customer hears it's unavailable.
+            if (exception.accountProblem != null) throw unavailable()
             log.warn("Card scan failed: {}", exception.message)
             throw ApiException(HttpStatus.BAD_GATEWAY, "scan_failed", "We konden de foto nu niet lezen. Probeer het opnieuw.")
         }
@@ -86,6 +89,9 @@ class ScanService(
         val left = if (premium) null else count(user.id, candidates.isNotEmpty())
         return ScanOutcome(reading, candidates, ScanMatching.match(candidates), left)
     }
+
+    private fun unavailable() =
+        ApiException(HttpStatus.SERVICE_UNAVAILABLE, "scanner_unavailable", "De scanner is er even niet. Probeer het later opnieuw.")
 
     fun freeLeft(userId: Long): Int {
         val used = userRepository.findById(userId).map { it.freeScansUsed }.orElse(0)

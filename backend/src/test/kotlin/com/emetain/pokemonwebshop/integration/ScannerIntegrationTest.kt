@@ -4,6 +4,8 @@ import com.emetain.pokemonwebshop.domain.Game
 import com.emetain.pokemonwebshop.domain.Role
 import com.emetain.pokemonwebshop.repository.UserRepository
 import com.emetain.pokemonwebshop.service.CatalogImportService
+import com.emetain.pokemonwebshop.service.ai.AiAccountProblem
+import com.emetain.pokemonwebshop.service.ai.AiAccountStatus
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -27,11 +29,16 @@ class ScannerIntegrationTest : IntegrationTest() {
     @Autowired
     private lateinit var userRepository: UserRepository
 
+    @Autowired
+    private lateinit var aiAccount: AiAccountStatus
+
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4)
 
     @AfterEach
     fun reset() {
         ai.failScan = false
+        ai.scanAccountProblem = null
+        aiAccount.clear()
     }
 
     private fun scan(session: Cookie?, photo: ByteArray = jpeg): ResultActions {
@@ -73,6 +80,29 @@ class ScannerIntegrationTest : IntegrationTest() {
         ai.failScan = true
         scan(customer).andExpect(status().isBadGateway)
         mockMvc.perform(get("/v1/scanner").cookie(customer)).andExpect(jsonPath("$.scansLeft").value(100))
+    }
+
+    @Test
+    fun `without OpenAI credit the scanner says it is unavailable instead of try again`() {
+        val customer = loggedInUser()
+        ai.scanAccountProblem = AiAccountProblem.NO_CREDIT
+        scan(customer).andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.error").value("scanner_unavailable"))
+        mockMvc.perform(get("/v1/scanner").cookie(customer)).andExpect(jsonPath("$.scansLeft").value(100))
+
+        // The real OpenAI client remembers the problem for a while; here the test does. The page then says so before a
+        // photo is taken, nothing goes to OpenAI, and the admin dashboard tells the owner what to do.
+        aiAccount.report(AiAccountProblem.NO_CREDIT)
+        mockMvc.perform(get("/v1/scanner").cookie(customer)).andExpect(jsonPath("$.available").value(false))
+        val photos = ai.scannedPhotos.size
+        scan(customer).andExpect(status().isServiceUnavailable)
+        kotlin.test.assertEquals(photos, ai.scannedPhotos.size)
+        mockMvc.perform(get("/v1/admin/dashboard").cookie(loggedInUser(Role.ADMIN))).andExpect(jsonPath("$.aiProblem").value("NO_CREDIT"))
+    }
+
+    @Test
+    fun `the pre-grade check says it is unavailable without OpenAI credit`() {
+        ai.scanAccountProblem = AiAccountProblem.NO_CREDIT
+        pregrade(loggedInUser(Role.ADMIN)).andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.error").value("pregrade_unavailable"))
     }
 
     @Test

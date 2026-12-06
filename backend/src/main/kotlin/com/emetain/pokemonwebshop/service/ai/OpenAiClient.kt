@@ -10,6 +10,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.util.Base64
 
@@ -19,8 +20,15 @@ data class AiTextResult(val json: JsonNode, val inputTokens: Long, val outputTok
 /** A generated image, with the tokens it used. Null tokens when the provider didn't report them. */
 data class AiImageResult(val bytes: ByteArray, val inputTokens: Long?, val outputTokens: Long?)
 
-/** Why a call to the AI failed, in words for the admin. */
-class AiException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+/**
+ * Why a call to the AI failed, in words for the admin. [accountProblem] is set when no call can work until the owner
+ * fixes the account, such as no credit left: then "try again" is the wrong advice.
+ */
+class AiException(
+    message: String,
+    cause: Throwable? = null,
+    val accountProblem: AiAccountProblem? = null,
+) : RuntimeException(message, cause)
 
 /** Text and images from an AI provider. Behind an interface, so tests run without OpenAI. */
 interface AiClient {
@@ -57,6 +65,7 @@ class VisionImage(val label: String, val bytes: ByteArray, val contentType: Stri
 class OpenAiClient(
     properties: AppProperties,
     private val objectMapper: ObjectMapper,
+    private val accountStatus: AiAccountStatus,
 ) : AiClient {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -158,34 +167,90 @@ class OpenAiClient(
         )
     }
 
+    /**
+     * One more try after a short pause when OpenAI was briefly unreachable, busy (429 without a credit problem) or had
+     * an error of its own (5xx). Not after a timeout: the customer has already waited long enough. An account problem
+     * (no credit, a wrong key) pauses every call for [AiAccountStatus.PAUSE], see there.
+     */
     private fun post(path: String, body: JsonNode): JsonNode {
         if (!configured) throw AiException("Er is geen OpenAI-sleutel ingesteld.")
+        accountStatus.paused()?.let { throw AiException(accountMessage(it), accountProblem = it) }
         val request = HttpRequest.newBuilder(URI.create(settings.baseUrl.trimEnd('/') + path))
             .timeout(settings.timeout)
             .header("Authorization", "Bearer ${settings.apiKey}")
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
             .build()
+        var attempt = 1
+        while (true) {
+            val outcome = send(path, request)
+            if (outcome is Outcome.Answer) {
+                accountStatus.clear()
+                return outcome.json
+            }
+            val failure = (outcome as Outcome.Failed).exception
+            if (!outcome.retry || attempt >= ATTEMPTS) throw failure
+            attempt++
+            Thread.sleep(RETRY_PAUSE.toMillis())
+        }
+    }
+
+    private sealed interface Outcome {
+        class Answer(val json: JsonNode) : Outcome
+        class Failed(val exception: AiException, val retry: Boolean) : Outcome
+    }
+
+    private fun send(path: String, request: HttpRequest): Outcome {
         val response = try {
             http.send(request, HttpResponse.BodyHandlers.ofString())
+        } catch (exception: HttpTimeoutException) {
+            return Outcome.Failed(AiException("OpenAI antwoordde niet op tijd. Probeer het opnieuw.", exception), retry = false)
         } catch (exception: java.io.IOException) {
-            throw AiException("We konden OpenAI niet bereiken. Probeer het over een paar minuten opnieuw.", exception)
+            return Outcome.Failed(AiException("We konden OpenAI niet bereiken. Probeer het over een paar minuten opnieuw.", exception), retry = true)
         }
         val json = runCatching { objectMapper.readTree(response.body()) }.getOrNull()
-        if (response.statusCode() in SUCCESS) return json ?: throw AiException("OpenAI gaf een antwoord dat we niet konden lezen.")
+        if (response.statusCode() in SUCCESS) {
+            return json?.let(Outcome::Answer) ?: Outcome.Failed(AiException("OpenAI gaf een antwoord dat we niet konden lezen."), retry = false)
+        }
         val error = json?.path("error")
-        log.warn("OpenAI {} answered {}: {} ({})", path, response.statusCode(), error?.path("message")?.asString(), error?.path("code")?.asString())
-        throw AiException(
-            when {
-                error?.path("code")?.asString() == "moderation_blocked" ->
-                    "OpenAI maakte dit niet, vanwege zijn inhoudsregels. Probeer een andere omschrijving."
-                response.statusCode() == UNAUTHORIZED -> "De OpenAI-sleutel klopt niet of is ingetrokken."
-                response.statusCode() == TOO_MANY -> "OpenAI is even te druk, of het tegoed bij OpenAI is op. Probeer het later opnieuw."
-                response.statusCode() == BAD_REQUEST -> "OpenAI kon deze vraag niet aan: ${error?.path("message")?.asString().orEmpty()}".trim()
-                else -> "OpenAI gaf een fout (${response.statusCode()}). Probeer het later opnieuw."
-            },
-        )
+        val code = error?.path("code")?.asString().orEmpty()
+        val type = error?.path("type")?.asString().orEmpty()
+        val status = response.statusCode()
+        val problem = when {
+            status == UNAUTHORIZED -> AiAccountProblem.BAD_KEY
+            status == TOO_MANY && (code in NO_CREDIT || type in NO_CREDIT) -> AiAccountProblem.NO_CREDIT
+            else -> null
+        }
+        if (problem != null) {
+            accountStatus.report(problem)
+            log.error(
+                "OpenAI can't be used: {} ({}). The scanner, pre-grade check, chatbot and AI slides are off until this is fixed: {}",
+                error?.path("message")?.asString(), code.ifEmpty { status.toString() }, problem.fix,
+            )
+            return Outcome.Failed(AiException(accountMessage(problem), accountProblem = problem), retry = false)
+        }
+        log.warn("OpenAI {} answered {}: {} ({})", path, status, error?.path("message")?.asString(), code)
+        val message = when {
+            code == "moderation_blocked" -> "OpenAI maakte dit niet, vanwege zijn inhoudsregels. Probeer een andere omschrijving."
+            status == TOO_MANY -> "OpenAI is even te druk. Probeer het over een minuut opnieuw."
+            status == BAD_REQUEST -> "OpenAI kon deze vraag niet aan: ${error?.path("message")?.asString().orEmpty()}".trim()
+            else -> "OpenAI gaf een fout ($status). Probeer het later opnieuw."
+        }
+        return Outcome.Failed(AiException(message), retry = status == TOO_MANY || status >= SERVER_ERROR)
     }
+
+    /** For the admin, who can fix it. Customers get their own message from the service they used. */
+    private fun accountMessage(problem: AiAccountProblem) = when (problem) {
+        AiAccountProblem.NO_CREDIT ->
+            "Het tegoed bij OpenAI is op. Vul het aan op platform.openai.com (Settings, Billing); binnen 10 minuten werkt het weer."
+        AiAccountProblem.BAD_KEY -> "De OpenAI-sleutel klopt niet of is ingetrokken. Zet een nieuwe OPENAI_API_KEY op de server."
+    }
+
+    private val AiAccountProblem.fix: String
+        get() = when (this) {
+            AiAccountProblem.NO_CREDIT -> "add credit at https://platform.openai.com/settings/organization/billing"
+            AiAccountProblem.BAD_KEY -> "set a valid OPENAI_API_KEY"
+        }
 
     private companion object {
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
@@ -193,5 +258,11 @@ class OpenAiClient(
         const val BAD_REQUEST = 400
         const val UNAUTHORIZED = 401
         const val TOO_MANY = 429
+        const val SERVER_ERROR = 500
+        const val ATTEMPTS = 2
+        val RETRY_PAUSE: Duration = Duration.ofMillis(1500)
+
+        /** OpenAI's error codes and types for an account without credit. */
+        val NO_CREDIT = setOf("insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached", "billing_not_active")
     }
 }

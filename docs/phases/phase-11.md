@@ -271,6 +271,23 @@ get the same 7 MB as admin uploads; the backend limits each photo to 5 MB. Check
 backend stand-in that reads the whole body: before, a 400 kB scan and an 850 kB pre-grade got 413; after, both get
 through, and 8 MB, 400 kB of JSON and a 400 kB upload to another path still get 413.
 
+### Fixed on 2026-12-06: "We konden de foto nu niet lezen" while the OpenAI credit was used up
+
+The owner's scans failed with `scan_failed` ("Probeer het opnieuw"). The backend log showed the cause: OpenAI answered
+429 "You have no credits remaining" (`credit_balance_exhausted`). Trying again can't help there, so now:
+
+- `OpenAiClient` tells an account problem (no credit: `insufficient_quota`, `credit_balance_exhausted`,
+  `billing_hard_limit_reached`, `billing_not_active`; a wrong key: 401) apart from a failed call, logs it as an ERROR
+  with what to do, and `AiAccountStatus` stops calling OpenAI for 10 minutes; after that one call tries again.
+- The scanner, the pre-grade check and the chatbot answer 503 `scanner_unavailable`, `pregrade_unavailable` and
+  `chat_unavailable` instead of "try again", and say they're unavailable before a photo is taken. AI slides show the
+  admin what to do.
+- The admin dashboard shows the problem until a call works again.
+- A brief network error, a busy moment (429 without a credit problem) or a 5xx gets one more try after 1.5 s; a
+  timeout doesn't (the customer has waited long enough).
+
+Tests: `OpenAiClientTest` against a stand-in server on this machine, and two cases in `ScannerIntegrationTest`.
+
 ## Main files
 
 - Backend: `CardmarketSinglesProvider`/`Parser`, `CardmarketSingleService`, `CardmarketLinks` (with `PriceAgreement`),

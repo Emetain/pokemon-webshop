@@ -175,4 +175,6 @@ data class DashboardDto(
     val paymentsEnabled: Boolean,
     /** Why online payment is off although a Stripe key is set, such as `test_key_in_open_shop`. See `StripeKeyRules`. */
     val paymentsProblem: String? = null,
+    /** Why OpenAI can't be used right now (`NO_CREDIT`, `BAD_KEY`): the scanner, pre-grade check and chatbot are off. */
+    val aiProblem: String? = null,
 )

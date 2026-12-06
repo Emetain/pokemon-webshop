@@ -46,6 +46,9 @@ const seenFinish = computed(() => {
   return hasVersions.value && result.value.match.variants.includes(finish) ? finish : null
 })
 
+/** No key, no OpenAI credit or the month's budget used up: say so before the customer takes a photo. */
+const unavailable = computed(() => Boolean(status.value && !status.value.available))
+
 const scansLeft = computed(() => result.value?.scansLeft ?? status.value?.scansLeft ?? null)
 const others = computed(() => {
   if (!result.value) return []
@@ -109,6 +112,12 @@ async function scan(file) {
       needsPremium.value = true
       openPremium('scansUsed')
     }
+    if (exception.code === 'scanner_unavailable' && status.value) {
+      // Shown once, in place of the buttons' note below, and the buttons wait until the page is opened again.
+      status.value.available = false
+      result.value = null
+      return
+    }
     error.value = exception.message === 'photo' ? t('scanner.unreadable') : exception.message
   } finally {
     scanning.value = false
@@ -160,11 +169,11 @@ usePageMeta(() => ({ title: t('scanner.title'), description: t('scanner.intro') 
 
       <CameraCapture v-if="cameraOpen" @photo="onCameraPhoto" @pick="pickInstead" @close="closeCamera" />
       <div v-else class="actions">
-        <button ref="takeButton" class="btn btn-primary" type="button" :disabled="scanning || needsPremium" @click="takePhoto">
+        <button ref="takeButton" class="btn btn-primary" type="button" :disabled="scanning || needsPremium || unavailable" @click="takePhoto">
           <Camera :size="18" aria-hidden="true" />
           {{ t('scanner.takePhoto') }}
         </button>
-        <button class="btn btn-secondary" type="button" :disabled="scanning || needsPremium" @click="fileInput.click()">
+        <button class="btn btn-secondary" type="button" :disabled="scanning || needsPremium || unavailable" @click="fileInput.click()">
           <ImageUp :size="18" aria-hidden="true" />
           {{ t('scanner.choosePhoto') }}
         </button>
@@ -177,7 +186,7 @@ usePageMeta(() => ({ title: t('scanner.title'), description: t('scanner.intro') 
         <button class="link-button" type="button" aria-haspopup="dialog" @click="openPremium('scanner')">{{ t('scanner.unlimited') }}</button>
       </p>
       <p v-else-if="status?.premium" class="left premium"><Crown :size="16" aria-hidden="true" /> {{ t('scanner.premium') }}</p>
-      <p v-if="status && !status.available" class="left">{{ t('scanner.unavailable') }}</p>
+      <FormMessage v-if="unavailable">{{ t('scanner.unavailable') }}</FormMessage>
 
       <details class="tips">
         <summary>{{ t('scanner.tipsTitle') }}</summary>

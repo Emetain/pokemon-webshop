@@ -61,6 +61,7 @@ object ChatHistory {
 @Service
 class SupportChatService(
     private val aiClient: AiClient,
+    private val aiAccount: AiAccountStatus,
     private val usageRepository: AiUsageRepository,
     private val infoPageService: InfoPageService,
     private val shippingRateService: ShippingRateService,
@@ -72,17 +73,16 @@ class SupportChatService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val settings = properties.openai
 
-    /** False without a key, or when this month's chat budget is used up. */
-    fun available(): Boolean = aiClient.configured && fits()
+    /** False without a key, while the OpenAI account has a problem, or when this month's chat budget is used up. */
+    fun available(): Boolean = aiClient.configured && aiAccount.paused() == null && fits()
 
     fun answer(turns: List<ChatTurn>, viewer: User?): ChatAnswerDto {
         val conversation = ChatHistory.trim(turns)
-        if (!aiClient.configured || !fits()) {
-            throw ApiException(HttpStatus.SERVICE_UNAVAILABLE, "chat_unavailable", "De assistent is er even niet. Kijk bij de veelgestelde vragen of maak een ticket.")
-        }
+        if (!available()) throw unavailable()
         val result = try {
             aiClient.json(settings.chatModel, instructions(), input(conversation), "support_answer", schema())
         } catch (exception: AiException) {
+            if (exception.accountProblem != null) throw unavailable()
             log.warn("Chatbot failed: {}", exception.message)
             throw ApiException(HttpStatus.BAD_GATEWAY, "chat_failed", "De assistent kon nu geen antwoord geven. Probeer het opnieuw of maak een ticket.")
         }
@@ -94,6 +94,9 @@ class SupportChatService(
         if (answer.isEmpty()) return ChatAnswerDto(FALLBACK, suggestTicket = true)
         return ChatAnswerDto(answer, result.json.path("suggestTicket").asBoolean(false))
     }
+
+    private fun unavailable() =
+        ApiException(HttpStatus.SERVICE_UNAVAILABLE, "chat_unavailable", "De assistent is er even niet. Kijk bij de veelgestelde vragen of maak een ticket.")
 
     private fun fits(): Boolean {
         val spent = usageRepository.costSince(startOfMonth(), listOf("CHAT"))

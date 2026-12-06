@@ -30,6 +30,9 @@ class FakeAiClient : AiClient {
 
     @Volatile var failScan = false
 
+    /** Makes the photo calls fail the way OpenAI does when the account has no credit or a wrong key. */
+    @Volatile var scanAccountProblem: com.emetain.pokemonwebshop.service.ai.AiAccountProblem? = null
+
     /** What the pre-grade check sees on the two photos in a test. */
     @Volatile var pregradeAnswer = """
         {"sides": [
@@ -53,6 +56,7 @@ class FakeAiClient : AiClient {
         schema: ObjectNode,
     ): AiTextResult {
         if (failScan) throw com.emetain.pokemonwebshop.service.ai.AiException("The model is down in this test")
+        scanAccountProblem?.let { throw com.emetain.pokemonwebshop.service.ai.AiException("No credit in this test", accountProblem = it) }
         images.forEach { scannedPhotos += it.bytes }
         models += model
         val answer = if (schemaName == "pregrade") pregradeAnswer else scanReading

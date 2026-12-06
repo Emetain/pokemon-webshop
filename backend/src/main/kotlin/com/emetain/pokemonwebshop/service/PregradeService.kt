@@ -9,6 +9,7 @@ import com.emetain.pokemonwebshop.dto.PregradeSideDto
 import com.emetain.pokemonwebshop.dto.WearDto
 import com.emetain.pokemonwebshop.exception.ApiException
 import com.emetain.pokemonwebshop.repository.AiUsageRepository
+import com.emetain.pokemonwebshop.service.ai.AiAccountStatus
 import com.emetain.pokemonwebshop.service.ai.AiClient
 import com.emetain.pokemonwebshop.service.ai.AiCost
 import com.emetain.pokemonwebshop.service.ai.AiException
@@ -34,6 +35,7 @@ import java.time.ZoneId
 @Service
 class PregradeService(
     private val aiClient: AiClient,
+    private val aiAccount: AiAccountStatus,
     private val usageRepository: AiUsageRepository,
     private val premiumService: PremiumService,
     private val rateLimitService: RateLimitService,
@@ -50,9 +52,7 @@ class PregradeService(
         val frontFormat = ImageFormat.detect(front) ?: throw unreadable()
         val backFormat = ImageFormat.detect(back) ?: throw unreadable()
         rateLimitService.checkAccount(RATE_BUCKET, user.id)
-        if (!aiClient.configured || !fitsBudget()) {
-            throw ApiException(HttpStatus.SERVICE_UNAVAILABLE, "pregrade_unavailable", "De pre-grade check is er even niet. Probeer het later opnieuw.")
-        }
+        if (!aiClient.configured || aiAccount.paused() != null || !fitsBudget()) throw unavailable()
         val images = listOf(
             VisionImage("De voorkant:", front, frontFormat.contentType),
             VisionImage("De achterkant:", back, backFormat.contentType),
@@ -60,6 +60,8 @@ class PregradeService(
         val result = try {
             aiClient.visionJson(settings.scanModel, INSTRUCTIONS, images, "pregrade", schema())
         } catch (exception: AiException) {
+            // No credit or a wrong key: another try won't help.
+            if (exception.accountProblem != null) throw unavailable()
             log.warn("Pre-grade check failed: {}", exception.message)
             throw ApiException(HttpStatus.BAD_GATEWAY, "pregrade_failed", "We konden de foto's nu niet bekijken. Probeer het opnieuw.")
         }
@@ -69,6 +71,9 @@ class PregradeService(
         }
         return PregradeReading.parse(result.json)
     }
+
+    private fun unavailable() =
+        ApiException(HttpStatus.SERVICE_UNAVAILABLE, "pregrade_unavailable", "De pre-grade check is er even niet. Probeer het later opnieuw.")
 
     private fun unreadable() = ApiException.validation("Gebruik twee foto's in JPG, PNG of WebP: de voorkant en de achterkant.")
 

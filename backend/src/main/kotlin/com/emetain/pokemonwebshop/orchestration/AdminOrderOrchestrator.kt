@@ -1,5 +1,6 @@
 package com.emetain.pokemonwebshop.orchestration
 
+import com.emetain.pokemonwebshop.service.ai.AiAccountStatus
 import com.emetain.pokemonwebshop.service.MysteryBoxService
 import com.emetain.pokemonwebshop.domain.Order
 import com.emetain.pokemonwebshop.domain.OrderStatus
@@ -42,6 +43,7 @@ class AdminOrderOrchestrator(
     private val adminProductOrchestrator: AdminProductOrchestrator,
     private val gateway: PaymentGateway,
     private val mysteryBoxService: MysteryBoxService,
+    private val aiAccount: AiAccountStatus,
     private val transactions: TransactionTemplate,
     private val clock: Clock,
 ) {
@@ -110,6 +112,7 @@ class AdminOrderOrchestrator(
             latestOrders = latest.content.map(AdminOrderRowDto::from),
             paymentsEnabled = gateway.configured,
             paymentsProblem = gateway.setupProblem,
+            aiProblem = aiAccount.problem()?.name,
         )
     }
 

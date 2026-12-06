@@ -34,6 +34,7 @@ onMounted(async () => {
 
   <template v-if="dashboard">
     <FormMessage v-if="!dashboard.paymentsEnabled" class="status">{{ paymentsOffText(dashboard) }}</FormMessage>
+    <FormMessage v-if="dashboard.aiProblem" class="status">{{ t(`admin.dashboard.aiProblem.${dashboard.aiProblem}`) }}</FormMessage>
 
     <section class="revenue" :aria-label="t('admin.dashboard.revenue')">
       <div v-for="period in PERIODS" :key="period" class="figure">
