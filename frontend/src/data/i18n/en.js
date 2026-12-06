@@ -263,6 +263,18 @@ export default {
     premiumTitle: 'Your free scans are used up',
     premiumText: 'With Premium you scan as many cards as you like, and you get the whole value graph and the pre-grade check.',
     toPremium: 'See Premium',
+    pokedex: {
+      title: 'Pokédex',
+      addLabel: 'Add to your collection',
+      in: 'Already in your Pokédex',
+      new: 'New for your Pokédex',
+      add: 'Add to your collection',
+      addWithDex: 'Add to collection and Pokédex',
+      addAnother: 'Add another',
+      adding: 'Adding…',
+      added: 'Added to your collection.',
+      addedNew: 'Added! {pokemon} is in your Pokédex now.',
+    },
   },
   camera: {
     label: 'Camera',

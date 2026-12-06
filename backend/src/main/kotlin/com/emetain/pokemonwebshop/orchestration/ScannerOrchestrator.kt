@@ -1,13 +1,16 @@
 package com.emetain.pokemonwebshop.orchestration
 
 import com.emetain.pokemonwebshop.config.AppProperties
+import com.emetain.pokemonwebshop.domain.Card
 import com.emetain.pokemonwebshop.domain.User
 import com.emetain.pokemonwebshop.dto.CardSummaryDto
+import com.emetain.pokemonwebshop.dto.ScanPokemonDto
 import com.emetain.pokemonwebshop.dto.ScanReadingDto
 import com.emetain.pokemonwebshop.dto.ScanResultDto
 import com.emetain.pokemonwebshop.dto.ScannerStatusDto
 import com.emetain.pokemonwebshop.repository.CardPriceRepository
 import com.emetain.pokemonwebshop.repository.CardRepository
+import com.emetain.pokemonwebshop.repository.PokemonSpeciesRepository
 import com.emetain.pokemonwebshop.service.ScanOutcome
 import com.emetain.pokemonwebshop.repository.CollectionEntryRepository
 import com.emetain.pokemonwebshop.service.CardOfferService
@@ -25,6 +28,7 @@ class ScannerOrchestrator(
     private val collectionEntryRepository: CollectionEntryRepository,
     private val cardOfferService: CardOfferService,
     private val cardRepository: CardRepository,
+    private val speciesRepository: PokemonSpeciesRepository,
     private val transaction: TransactionTemplate,
     properties: AppProperties,
 ) {
@@ -60,6 +64,21 @@ class ScannerOrchestrator(
             match = outcome.match?.let { summaries[it.card.id] },
             candidates = cards.mapNotNull { summaries[it.id] },
             scansLeft = outcome.scansLeft,
+            pokedex = pokedex(user, cards),
         )
+    }
+
+    /** Only Pokémon that have a slot in the Pokédex; the numbers come from the card data. */
+    private fun pokedex(user: User, cards: List<Card>): List<ScanPokemonDto> {
+        val numbersByCard = cards.associate { it.id to it.dexNumbers.sorted() }.filterValues { it.isNotEmpty() }
+        val numbers = numbersByCard.values.flatten().toSet()
+        if (numbers.isEmpty()) return emptyList()
+        val species = speciesRepository.findAllById(numbers).associateBy { it.dexNumber }
+        val owned = cardRepository.findOwnedDexNumbers(user.id, numbers).toSet()
+        return numbersByCard.flatMap { (cardId, cardNumbers) ->
+            cardNumbers.mapNotNull { number ->
+                species[number]?.let { ScanPokemonDto(cardId, number, it.name, number in owned) }
+            }
+        }
     }
 }

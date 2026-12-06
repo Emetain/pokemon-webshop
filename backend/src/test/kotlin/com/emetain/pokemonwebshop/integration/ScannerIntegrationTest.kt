@@ -1,7 +1,9 @@
 package com.emetain.pokemonwebshop.integration
 
 import com.emetain.pokemonwebshop.domain.Game
+import com.emetain.pokemonwebshop.domain.PokemonSpecies
 import com.emetain.pokemonwebshop.domain.Role
+import com.emetain.pokemonwebshop.repository.PokemonSpeciesRepository
 import com.emetain.pokemonwebshop.repository.UserRepository
 import com.emetain.pokemonwebshop.service.CatalogImportService
 import com.emetain.pokemonwebshop.service.ai.AiAccountProblem
@@ -14,6 +16,7 @@ import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
@@ -31,6 +34,9 @@ class ScannerIntegrationTest : IntegrationTest() {
 
     @Autowired
     private lateinit var aiAccount: AiAccountStatus
+
+    @Autowired
+    private lateinit var speciesRepository: PokemonSpeciesRepository
 
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4)
 
@@ -69,6 +75,39 @@ class ScannerIntegrationTest : IntegrationTest() {
             .andExpect(jsonPath("$.reading.name").value(name))
             .andExpect(jsonPath("$.reading.finish").value("reverse"))
             .andExpect(jsonPath("$.scansLeft").value(99))
+    }
+
+    @Test
+    fun `a scanned Pokémon card shows its Pokédex number, and whether the Pokédex has it yet`() {
+        // Far above the real Pokédex, so this slot belongs to this test.
+        val dex = (3_000_000..3_999_999).random()
+        speciesRepository.save(PokemonSpecies(dex, "Pikachu", 1))
+        val name = uniqueWord().replaceFirstChar { it.uppercase() }
+        importService.importSet(Game.POKEMON, providerSet(cards = listOf(providerCard(number = "025", name = name, dexNumbers = setOf(dex)))))
+        ai.scanReading = """{"game": "pokemon", "name": "$name", "setCode": null, "setName": null, "number": "25", "finish": "unknown"}"""
+        val customer = loggedInUser()
+
+        val first = scan(customer)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.pokedex.length()").value(1))
+            .andExpect(jsonPath("$.pokedex[0].dexNumber").value(dex))
+            .andExpect(jsonPath("$.pokedex[0].name").value("Pikachu"))
+            .andExpect(jsonPath("$.pokedex[0].inPokedex").value(false))
+            .andReturn()
+        val cardId = objectMapper.readTree(first.response.contentAsString)["match"]["id"].asLong()
+        kotlin.test.assertEquals(cardId, objectMapper.readTree(first.response.contentAsString)["pokedex"][0]["cardId"].asLong())
+
+        // Adding the card to the collection fills the Pokédex slot.
+        mockMvc.perform(post("/v1/collection/entries").cookie(customer).json(mapOf("cardId" to cardId))).andExpect(status().isCreated)
+        scan(customer).andExpect(jsonPath("$.pokedex[0].inPokedex").value(true))
+    }
+
+    @Test
+    fun `a card of another game has nothing for the Pokédex`() {
+        val name = uniqueWord().replaceFirstChar { it.uppercase() }
+        importService.importSet(Game.LORCANA, providerSet(cards = listOf(providerCard(number = "12", name = name, category = null))))
+        ai.scanReading = """{"game": "lorcana", "name": "$name", "setCode": null, "setName": null, "number": "12", "finish": "normal"}"""
+        scan(loggedInUser()).andExpect(status().isOk).andExpect(jsonPath("$.match.name").value(name)).andExpect(jsonPath("$.pokedex.length()").value(0))
     }
 
     @Test

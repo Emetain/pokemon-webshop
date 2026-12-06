@@ -265,6 +265,19 @@ export default {
     premiumTitle: 'Je gratis scans zijn op',
     premiumText: 'Met Premium scan je zoveel kaarten als je wilt, en krijg je de hele waardegrafiek en de pre-grade check.',
     toPremium: 'Bekijk Premium',
+    // A Pokémon card found by the scanner (2026-12-06): its Pokédex number, and one tap to the collection.
+    pokedex: {
+      title: 'Pokédex',
+      addLabel: 'Toevoegen aan je collectie',
+      in: 'Staat al in je Pokédex',
+      new: 'Nieuw voor je Pokédex',
+      add: 'Toevoegen aan je collectie',
+      addWithDex: 'Toevoegen aan collectie en Pokédex',
+      addAnother: 'Nog een toevoegen',
+      adding: 'Toevoegen…',
+      added: 'Toegevoegd aan je collectie.',
+      addedNew: 'Toegevoegd! {pokemon} staat nu in je Pokédex.',
+    },
   },
   camera: {
     label: 'Camera',

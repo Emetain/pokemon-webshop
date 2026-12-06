@@ -300,6 +300,17 @@ the card frame plus 12%. On a computer nothing changed. Without https or without
 the fallback. Checked in a phone-sized browser with a fake camera: scanner and pre-grade photo, close with the X, and
 "Foto kiezen" from the camera opening the file chooser.
 
+### Added on 2026-12-06: the Pokédex number on the scan result
+
+A scanned Pokémon card shows its National Pokédex number and name ("#025 Pikachu", a link to the Pokédex page), with
+"Nieuw voor je Pokédex" or "Staat al in je Pokédex", and one button adds it to the collection, which fills its slot:
+"Toevoegen aan collectie en Pokédex", then "Toegevoegd! #025 Pikachu staat nu in je Pokédex." The button adds the
+version the scan saw when the card has it; the quantity buttons on the card stay for more copies or another version.
+Other games just get "Toevoegen aan je collectie". The cards in "Of is het een van deze?" show their number too.
+The scan answer has a new list `pokedex` (`cardId`, `dexNumber`, `name`, `inPokedex`); only Pokémon with a slot in the
+Pokédex. Tests in `ScannerIntegrationTest`; checked in a phone-sized browser on a database copy with a stand-in for
+OpenAI.
+
 ## Main files
 
 - Backend: `CardmarketSinglesProvider`/`Parser`, `CardmarketSingleService`, `CardmarketLinks` (with `PriceAgreement`),

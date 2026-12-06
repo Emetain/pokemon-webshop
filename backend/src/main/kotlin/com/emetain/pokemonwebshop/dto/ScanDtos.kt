@@ -18,6 +18,19 @@ data class ScanResultDto(
     val candidates: List<CardSummaryDto>,
     /** Free scans left; null with Premium. */
     val scansLeft: Int?,
+    /** The Pokémon on the cards found, for the Pokédex (2026-12-06). Empty for other games. */
+    val pokedex: List<ScanPokemonDto> = emptyList(),
+)
+
+/**
+ * A Pokémon on a scanned card: its National Pokédex number, and whether the customer's Pokédex already has it. A card
+ * can show more than one Pokémon. Adding the card to the collection fills the slot.
+ */
+data class ScanPokemonDto(
+    val cardId: Long,
+    val dexNumber: Int,
+    val name: String,
+    val inPokedex: Boolean,
 )
 
 data class ScannerStatusDto(

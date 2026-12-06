@@ -123,6 +123,13 @@ interface CardRepository : JpaRepository<Card, Long>, JpaSpecificationExecutor<C
     )
     fun findOwnedDexCards(userId: Long): List<OwnedDexCard>
 
+    /** Which of [dexNumbers] are already in the customer's Pokédex: they own a card with that number. */
+    @Query(
+        "select distinct d from Card c join c.dexNumbers d " +
+            "where d in :dexNumbers and c.id in (select e.card.id from CollectionEntry e where e.user.id = :userId)",
+    )
+    fun findOwnedDexNumbers(userId: Long, dexNumbers: Collection<Int>): List<Int>
+
     @Query("select count(c) from Card c join c.dexNumbers d where d = :dexNumber")
     fun countByDexNumber(dexNumber: Int): Long
 
