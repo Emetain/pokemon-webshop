@@ -26,6 +26,12 @@ Customers track what they own in all four games, see their progress and what it'
 - `/collectie`: total value, a value graph, progress per game, Pokédex progress, most valuable cards and all started sets.
 - `/kaarten/:game/:setCode/nog-niet-in-bezit` (`/gemist` until 2026-11-10): the list of missing cards, with the usual sorting and filters.
 - `/collectie/pokedex`: all 1,025 Pokémon with a filter and progress bar per generation. `/collectie/pokedex/:number` shows all cards of one Pokémon.
+  Since 2026-12-11 it has a search field: a name finds every Pokémon whose name contains it (ignoring case, accents and
+  signs, so "mr mime" finds Mr. Mime and "flabebe" Flabébé), the exact name and names that start with it first; a
+  number ("25", "#025") finds that one Pokémon. It works with the generation buttons; when the chosen generation has no
+  match but others do, the page offers "Zoek in alle generaties". The search lives in the URL (`?zoek=`), without a
+  history step per letter, so it's still there after opening a Pokémon and going back. Enter opens the Pokémon when
+  there's just one match. All in the page, on the list it already loads.
 - `/verlanglijst`: the card wishlist.
 - `/collectie/gedeeld/:slug`: the public page.
 - Home: the binder in the hero opens like a real binder: page 1 next to the inside of the cover, then pages 2 and 3, then 4 and 5. A phone turns one page at a time. It says what it shows.

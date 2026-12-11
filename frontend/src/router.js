@@ -246,7 +246,7 @@ const router = createRouter({
           path: 'collectie/pokedex',
           name: 'pokedex',
           component: () => import('./views/collection/PokedexView.vue'),
-          props: withQuery('generatie'),
+          props: withQuery('generatie', 'zoek'),
           meta: { skeleton: { kind: 'cards', band: true }, title: 'pokedex.title', description: 'meta.pages.pokedex' },
         },
         {
