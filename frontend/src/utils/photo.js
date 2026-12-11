@@ -34,6 +34,30 @@ export async function shrinkPhoto(file, maxSide = SCAN_MAX_SIDE) {
   )
 }
 
+/** A photo's pixels, to measure in the page (the pre-grade check's card edges, `cardEdges.js`). */
+export async function readPixels(file) {
+  const image = await decode(file)
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  context.drawImage(image, 0, 0)
+  image.close?.()
+  const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+  return { data, width, height }
+}
+
+/** Pixels back into a picture the page can show, as an object URL to revoke when it's no longer shown. */
+export function pixelsUrl({ data, width, height }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0)
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(URL.createObjectURL(blob)) : reject(new Error('photo'))), 'image/jpeg', 0.92),
+  )
+}
+
 async function decode(file) {
   if (typeof createImageBitmap === 'function') {
     try {

@@ -321,6 +321,40 @@ The scan answer has a new list `pokedex` (`cardId`, `dexNumber`, `name`, `inPoke
 Pokédex. Tests in `ScannerIntegrationTest`; checked in a phone-sized browser on a database copy with a stand-in for
 OpenAI.
 
+### Changed on 2026-12-08: the centering lines come from the photo itself
+
+The owner's tests showed the lines often a little off the borders. They came straight from the model's boxes, which
+are estimates: a few thousandths off is already a third of a border, so the measured centering was off too. Now the
+page finds the edges in the photo (`utils/cardEdges.js`, plain JavaScript on the photo's pixels, nothing extra sent
+anywhere); the model's outer box only says roughly where to look.
+
+1. Around each side of that box, every line across the side gives its sharp colour steps, and a vote over positions
+   and slopes finds the straight lines among them. The outermost clear one is the card's edge (it may be tilted).
+   Lines in a patterned background, with the pattern on both sides, don't count.
+2. The four lines meet at the corners. The photo is warped so the card stands straight with some room around it.
+   Straightening keeps the centering: each axis is stretched evenly.
+3. On the straight card, hundreds of lines across each side are taken together (the median), so a faint edge stands
+   out (a silver border on a light table) and noise, small print and glare don't. That finds the outer edges again,
+   twice, and then the inner frame: per side the first clear edge inward. Further-in edges only win when the first
+   ones are faint, the far side of a thin outline along the frame never does, and when the four sides nearly agree
+   that left plus right is top plus bottom (a border equally wide all round, as on Pokémon cards), they are chosen
+   together. A clearly uneven design (Magic's modern frame, wider at the bottom) keeps each side's own choice.
+
+The page shows the straight card with the lines (`utils/pregradeLines.js`). The model's frame only stands in for a side
+the photo doesn't show; without a card edge in the photo it falls back to the photo and the model's boxes, with
+"In deze foto vonden we de randen niet precies". The lines now move as far as the finger from where it took hold
+(they no longer jump to it), a magnifier shows the line four times larger while dragging, and "Lijnen terugzetten"
+puts them back. The photo tip now says to pick a surface that stands out against the border (dark for yellow or
+silver, light for black).
+
+Tested on synthetic photos made from seven card images (six Pokémon from three eras, one Magic) with a known
+centering: tilted up to 8°, in perspective, blurred, noisy, unevenly lit, on dark, grey, light, wood and checked
+backgrounds, the model's box off by up to 2.5% of the photo per side. 84 photos: all found, median error 0.23
+percentage points on the split, 90% within 2.8. The misses are mostly a Lugia VSTAR whose bottom border has two bands,
+where the border's end is a matter of opinion. About 80 ms per side on a Mac; a phone needs a few times that, while
+"Bezig met kijken…" shows. Checked in a desktop and a phone-sized browser with a stand-in for the API, also with a real
+touch drag. Real photos of the owner's cards are the next test.
+
 ## Main files
 
 - Backend: `CardmarketSinglesProvider`/`Parser`, `CardmarketSingleService`, `CardmarketLinks` (with `PriceAgreement`),
@@ -331,7 +365,8 @@ OpenAI.
 - Migrations: `V15__card_price_links_and_history.sql`, `V16__premium.sql`.
 - Frontend: `utils/infiniteList.js`, `components/catalog/ListEnd.vue`, `utils/tween.js`, `ValueChart.vue`,
   `views/PremiumView.vue`, `components/account/PremiumPanel.vue`, `views/ScannerView.vue`, `utils/photo.js`,
-  `views/PregradeView.vue`, `components/pregrade/EdgeGuides.vue`, `utils/centering.js`,
+  `views/PregradeView.vue`, `components/pregrade/EdgeGuides.vue`, `utils/centering.js`, `utils/cardEdges.js`,
+  `utils/pregradeLines.js`,
   `views/admin/AdminPriceLinksView.vue`.
 - `tools/scan-test.py`.
 
@@ -384,7 +419,8 @@ in `app.premium` in `application.yml`, not in the environment.
   the renewals there.
 - A partial refund leaves Premium alone; only a full refund of a Premium payment ends it.
 - The pre-grade check measures centering in the browser from lines the customer can correct, because a model's boxes are
-  estimates; the model only gives the starting lines and the wear.
+  estimates; the model only gives the starting lines and the wear. Since 2026-12-08 the page finds the lines in the
+  photo itself and the model's boxes only say where to look.
 - Magic shares the linking with Pokémon but with its own two rules (columns apart, no check on a unique product), see
   part 2. The SOURCE price falls back to the source's own copy when today's file has no trend, for both games.
 

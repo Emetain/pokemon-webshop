@@ -28,9 +28,10 @@ import java.time.ZoneId
 
 /**
  * The pre-grade check (phase 11, Premium). A vision model finds the card's outer edge and the inner frame on the front
- * and the back, and points out visible wear per corner and edge. The page measures the centering from those lines,
- * which the customer can drag onto the exact edges. An indication only: corners, edges and surface can't be judged
- * reliably from a phone photo, and only a grading company decides a grade. The photos aren't kept.
+ * and the back, and points out visible wear per corner and edge. The page finds the exact edges in the photo itself,
+ * starting from those boxes (`cardEdges.js`, 2026-12-08), and measures the centering from lines the customer can still
+ * drag. An indication only: corners, edges and surface can't be judged reliably from a phone photo, and only a grading
+ * company decides a grade. The photos aren't kept.
  */
 @Service
 class PregradeService(

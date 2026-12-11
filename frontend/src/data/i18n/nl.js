@@ -305,7 +305,7 @@ export default {
     lockedText: 'Met Premium check je de centering en zichtbare slijtage van je kaarten voordat je ze opstuurt.',
     photosTitle: 'Je foto’s',
     tips: {
-      flat: 'Leg de kaart plat op een effen, donkere ondergrond, uit de sleeve.',
+      flat: 'Leg de kaart plat op een effen ondergrond die afsteekt tegen de rand (donker bij een gele of zilveren rand, licht bij een zwarte), uit de sleeve.',
       straight: 'Houd je telefoon recht boven de kaart, zodat de randen recht in beeld staan.',
       light: 'Gebruik gelijkmatig licht zonder schaduw of weerspiegeling.',
       sleeve: 'Laat een beetje ruimte rond de kaart; de hele kaart moet in beeld zijn.',
@@ -323,7 +323,9 @@ export default {
     scoreNote: 'Een indicatie uit je foto’s: centering, hoeken, randen en oppervlak samen. Geen officiële grade; die geeft alleen een gradingbedrijf.',
     parts: { centering: 'Centering', corners: 'Hoeken', edges: 'Randen', surface: 'Oppervlak' },
     dragHint:
-      'Blauw is de buitenrand van de kaart, oranje de binnenrand. Sleep de lijnen precies op de randen voor een nauwkeurige meting.',
+      'We hebben de randen in je foto opgezocht en de kaart rechtgezet. Blauw is de buitenrand van de kaart, oranje de binnenrand. Ligt een lijn niet precies op de rand? Sleep hem erop; het vergrootglas laat zien waar hij komt.',
+    putBack: 'Lijnen terugzetten',
+    notFound: 'In deze foto vonden we de randen niet precies. Sleep de lijnen zelf op de randen, of maak een foto recht van boven op een effen ondergrond.',
     unusable: 'Deze foto is lastig te beoordelen. Probeer een scherpere foto recht van boven.',
     leftRight: 'Links/rechts',
     topBottom: 'Boven/onder',

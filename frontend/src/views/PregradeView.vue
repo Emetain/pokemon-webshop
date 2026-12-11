@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
-import { BadgeCheck, Camera, Crown, ImageUp } from 'lucide-vue-next'
+import { BadgeCheck, Camera, Crown, ImageUp, RotateCcw } from 'lucide-vue-next'
 import CameraCapture from '../components/CameraCapture.vue'
 import CatalogBand from '../components/catalog/CatalogBand.vue'
 import FormMessage from '../components/FormMessage.vue'
@@ -8,15 +8,18 @@ import EdgeGuides from '../components/pregrade/EdgeGuides.vue'
 import { pregradeApi } from '../services/api'
 import { openPremium } from '../stores/premiumDialog'
 import { useSession } from '../stores/session'
-import { DEFAULT_OUTER, PERFECT_BACK, PERFECT_FRONT, centering, guessInner, maxGradeByCentering } from '../utils/centering'
+import { PERFECT_BACK, PERFECT_FRONT, centering, maxGradeByCentering } from '../utils/centering'
 import { t } from '../utils/i18n'
 import { canUseLiveCamera, shrinkPhoto } from '../utils/photo'
+import { startingLines } from '../utils/pregradeLines'
 import { formatScore, pregradeScore, scoreHue } from '../utils/pregradeScore'
 import { usePageMeta } from '../utils/pageMeta'
 
 /**
  * The pre-grade check (phase 11, Premium): the front and the back of a card, the centering measured from lines the
- * customer can drag onto the exact edges, and the wear a model can see. An indication, never a grade.
+ * customer can drag onto the exact edges, and the wear a model can see. An indication, never a grade. Since
+ * 2026-12-08 the lines start where the page finds the card's edges in the photo, on the card warped straight
+ * (`utils/pregradeLines.js`); the model's boxes only say where to look.
  */
 const PHOTO_SIDE = 1600
 const SIDES = ['front', 'back']
@@ -25,6 +28,7 @@ const session = useSession()
 const photos = reactive({ front: null, back: null })
 const previews = reactive({ front: '', back: '' })
 const result = ref(null)
+// Per side: the picture the lines are drawn on, the lines, and where they started, to put them back.
 const boxes = reactive({ front: null, back: null })
 const busy = ref(false)
 const error = ref('')
@@ -78,6 +82,7 @@ async function choose(side, file) {
     photos[side] = photo
     previews[side] = URL.createObjectURL(photo)
     result.value = null
+    clearBoxes()
   } catch {
     error.value = t('scanner.unreadable')
   }
@@ -88,12 +93,13 @@ async function check() {
   error.value = ''
   needsPremium.value = false
   try {
-    result.value = await pregradeApi.check(photos.front, photos.back)
+    const checked = await pregradeApi.check(photos.front, photos.back)
+    clearBoxes()
     for (const side of SIDES) {
-      const found = result.value.sides.find((item) => item.side === side)
-      const outer = found?.outer ?? DEFAULT_OUTER
-      boxes[side] = { outer, inner: found?.inner ?? guessInner(outer) }
+      const lines = await startingLines(photos[side], previews[side], checked.sides.find((item) => item.side === side))
+      boxes[side] = { ...lines, start: { outer: { ...lines.outer }, inner: { ...lines.inner } } }
     }
+    result.value = checked
   } catch (exception) {
     if (exception.code === 'premium_required') {
       needsPremium.value = true
@@ -103,6 +109,21 @@ async function check() {
   } finally {
     busy.value = false
   }
+}
+
+function clearBoxes() {
+  for (const side of SIDES) {
+    if (boxes[side]?.straight) URL.revokeObjectURL(boxes[side].src)
+    boxes[side] = null
+  }
+}
+
+const moved = (side) =>
+  boxes[side] && JSON.stringify([boxes[side].outer, boxes[side].inner]) !== JSON.stringify([boxes[side].start.outer, boxes[side].start.inner])
+
+function putBack(side) {
+  boxes[side].outer = { ...boxes[side].start.outer }
+  boxes[side].inner = { ...boxes[side].start.inner }
 }
 
 const sideResult = (side) => result.value?.sides.find((item) => item.side === side)
@@ -126,7 +147,10 @@ const wear = (side) => {
   return [...found.corners, ...found.edges, ...(found.surface && found.surface.condition !== 'clean' ? [found.surface] : [])]
 }
 
-onBeforeUnmount(() => SIDES.forEach((side) => previews[side] && URL.revokeObjectURL(previews[side])))
+onBeforeUnmount(() => {
+  SIDES.forEach((side) => previews[side] && URL.revokeObjectURL(previews[side]))
+  clearBoxes()
+})
 
 usePageMeta(() => ({ title: t('pregrade.title'), description: t('pregrade.intro') }))
 </script>
@@ -235,9 +259,13 @@ usePageMeta(() => ({ title: t('pregrade.title'), description: t('pregrade.intro'
               v-if="boxes[side]"
               v-model:outer="boxes[side].outer"
               v-model:inner="boxes[side].inner"
-              :src="previews[side]"
+              :src="boxes[side].src"
               :label="t(`pregrade.${side}`)"
             />
+            <button v-if="moved(side)" class="link-button put-back" type="button" @click="putBack(side)">
+              <RotateCcw :size="14" aria-hidden="true" /> {{ t('pregrade.putBack') }}
+            </button>
+            <p v-if="boxes[side] && !boxes[side].straight" class="small">{{ t('pregrade.notFound') }}</p>
             <FormMessage v-if="sideResult(side) && !sideResult(side).usable" type="error">
               {{ sideResult(side).problem || t('pregrade.unusable') }}
             </FormMessage>
@@ -251,7 +279,7 @@ usePageMeta(() => ({ title: t('pregrade.title'), description: t('pregrade.intro'
                 <dd>{{ measured[side].topBottom.join('/') }}</dd>
               </div>
             </dl>
-            <p v-if="side === 'front' && !sideResult(side)?.inner" class="small">{{ t('pregrade.noFrame') }}</p>
+            <p v-if="side === 'front' && boxes[side] && !boxes[side].frame" class="small">{{ t('pregrade.noFrame') }}</p>
             <h3>{{ t('pregrade.wearTitle') }}</h3>
             <ul v-if="wear(side).length" class="wear">
               <li v-for="item in wear(side)" :key="item.position" :class="item.condition">
@@ -416,6 +444,14 @@ usePageMeta(() => ({ title: t('pregrade.title'), description: t('pregrade.intro'
   display: grid;
   align-content: start;
   gap: var(--space-2);
+}
+
+.put-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  font-size: var(--text-sm);
 }
 
 .side h3 {

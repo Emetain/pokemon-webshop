@@ -300,7 +300,7 @@ export default {
     lockedText: 'With Premium you check the centring and visible wear of your cards before you send them in.',
     photosTitle: 'Your photos',
     tips: {
-      flat: 'Lay the card flat on a plain, dark surface, out of its sleeve.',
+      flat: 'Lay the card flat on a plain surface that stands out against its border (dark for a yellow or silver border, light for a black one), out of its sleeve.',
       straight: 'Hold your phone straight above the card, so the edges are straight in the picture.',
       light: 'Use even light without shadows or reflections.',
       sleeve: 'Leave a little room around the card; the whole card must be in view.',
@@ -322,7 +322,10 @@ export default {
       edges: 'Edges',
       surface: 'Surface',
     },
-    dragHint: 'Blue is the outer edge of the card, orange the inner border. Drag the lines exactly onto the edges for an accurate measurement.',
+    dragHint:
+      "We looked up the edges in your photo and straightened the card. Blue is the card's outer edge, orange the inner border. Is a line not exactly on the edge? Drag it there; the magnifier shows where it lands.",
+    putBack: 'Put the lines back',
+    notFound: "We couldn't find the edges exactly in this photo. Drag the lines onto the edges yourself, or take a photo straight from above on a plain surface.",
     unusable: 'This photo is hard to judge. Try a sharper photo, straight from above.',
     leftRight: 'Left/right',
     topBottom: 'Top/bottom',
